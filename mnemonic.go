@@ -45,12 +45,25 @@ func Generate(args ...int) (string, error) {
 	secretsInt = secretsInt.Add(secretsInt, big.NewInt(bitsVal))
 	remainder := big.NewInt(0)
 
+	repeatableSet := make(map[string]bool)
 	for {
 		if secretsInt.Cmp(big.NewInt(0)) == 0 {
 			break
 		}
 		secretsInt, remainder = secretsInt.DivMod(secretsInt, big.NewInt(2048), remainder)
-		mnemonicList = append(mnemonicList, WORDLIST[remainder.Int64()])
+		mnemonic := WORDLIST[remainder.Int64()]
+
+		_, repeat := repeatableSet[mnemonic]
+		if repeat {
+			return Generate(args...)
+		} else {
+			repeatableSet[mnemonic] = true
+			mnemonicList = append(mnemonicList, mnemonic)
+		}
+	}
+
+	for i, j := 0, len(mnemonicList)-1; i < j; i, j = i+1, j-1 {
+		mnemonicList[i], mnemonicList[j] = mnemonicList[j], mnemonicList[i]
 	}
 
 	return strings.Join(mnemonicList, " "), nil

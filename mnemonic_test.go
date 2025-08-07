@@ -12,4 +12,11 @@ func TestGenerate(t *testing.T) {
 	} else {
 		fmt.Println(mnemonicList)
 	}
+
+	mnemonicList, err = Generate(256)
+	if err != nil {
+		t.Fatal(err)
+	} else {
+		fmt.Println(mnemonicList)
+	}
 }
