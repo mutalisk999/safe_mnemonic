@@ -1,6 +1,7 @@
 package safe_mnemonic
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
@@ -11,7 +12,8 @@ import (
 
 func generateSecrets(strength int) []byte {
 	tsStart := time.Now().UnixNano()
-	hashBytes := make([]byte, 0)
+	hashBytes := make([]byte, strength/8)
+	_, _ = rand.Read(hashBytes)
 	for {
 		tsNow := time.Now().UnixNano()
 		hashBytes = binary.BigEndian.AppendUint64(hashBytes, uint64(tsNow))
