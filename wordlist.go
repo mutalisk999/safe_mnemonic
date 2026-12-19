@@ -1,7 +1,8 @@
 package safe_mnemonic
 
+// wordlist is the standard BIP39 English wordlist (2048 words).
 var (
-	WORDLIST = []string{
+	wordlist = []string{
 		"abandon",
 		"ability",
 		"able",

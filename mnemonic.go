@@ -1,72 +1,84 @@
+// Package safe_mnemonic generates BIP39 mnemonic sentences from entropy read
+// from the operating system's cryptographically secure random number generator.
 package safe_mnemonic
 
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/binary"
 	"fmt"
+	"io"
 	"math/big"
 	"strings"
-	"time"
 )
 
-func generateSecrets(strength int) []byte {
-	tsStart := time.Now().UnixNano()
-	hashBytes := make([]byte, strength/8)
-	_, _ = rand.Read(hashBytes)
-	for {
-		tsNow := time.Now().UnixNano()
-		hashBytes = binary.BigEndian.AppendUint64(hashBytes, uint64(tsNow))
-
-		bs := sha256.Sum256(hashBytes)
-		hashBytes = bs[:]
-
-		if (tsNow - tsStart) > time.Second.Nanoseconds()/10 {
-			return hashBytes[0 : strength/8]
-		}
+// validStrength reports whether strength is a BIP39-allowed entropy size in bits.
+func validStrength(strength int) bool {
+	switch strength {
+	case 128, 160, 192, 224, 256:
+		return true
+	default:
+		return false
 	}
 }
 
-func Generate(args ...int) (string, error) {
-	strength := 128
-	if len(args) == 1 {
-		strength = args[0]
+// generateSecrets returns strength/8 bytes read from the operating system's
+// cryptographically secure random number generator.
+func generateSecrets(strength int) ([]byte, error) {
+	secrets := make([]byte, strength/8)
+	if _, err := io.ReadFull(rand.Reader, secrets); err != nil {
+		return nil, fmt.Errorf("read random bytes: %w", err)
 	}
-	if !(strength == 128 || strength == 160 || strength == 192 || strength == 224 || strength == 256) {
-		return "", fmt.Errorf("invalid strength value. Allowed values are [128, 160, 192, 224, 256]")
+	return secrets, nil
+}
+
+// encodeSecrets converts entropy bytes into a BIP39 mnemonic sentence.
+// The entropy length must correspond to an allowed BIP39 strength
+// (16, 20, 24, 28 or 32 bytes).
+func encodeSecrets(secretsBytes []byte) (string, error) {
+	strength := len(secretsBytes) * 8
+	if !validStrength(strength) {
+		return "", fmt.Errorf("invalid entropy length %d bytes: strength must be one of [128, 160, 192, 224, 256] bits", len(secretsBytes))
 	}
 
-	secretsBytes := generateSecrets(strength)
 	checkBytes := sha256.Sum256(secretsBytes)
 	bitsCnt := strength / 32
 	bitsVal := int64(checkBytes[0]) >> (8 - bitsCnt)
 
-	mnemonicList := make([]string, 0)
 	secretsInt := big.NewInt(0).SetBytes(secretsBytes)
-	secretsInt = secretsInt.Lsh(secretsInt, uint(bitsCnt))
-	secretsInt = secretsInt.Add(secretsInt, big.NewInt(bitsVal))
+	secretsInt.Lsh(secretsInt, uint(bitsCnt))
+	secretsInt.Add(secretsInt, big.NewInt(bitsVal))
+
+	totalBits := strength + bitsCnt
+	wordCount := totalBits / 11
+	mnemonicList := make([]string, wordCount)
+
+	base := big.NewInt(2048)
 	remainder := big.NewInt(0)
-
-	repeatableSet := make(map[string]bool)
-	for {
-		if secretsInt.Cmp(big.NewInt(0)) == 0 {
-			break
-		}
-		secretsInt, remainder = secretsInt.DivMod(secretsInt, big.NewInt(2048), remainder)
-		mnemonic := WORDLIST[remainder.Int64()]
-
-		_, repeat := repeatableSet[mnemonic]
-		if repeat {
-			return Generate(args...)
-		} else {
-			repeatableSet[mnemonic] = true
-			mnemonicList = append(mnemonicList, mnemonic)
-		}
-	}
-
-	for i, j := 0, len(mnemonicList)-1; i < j; i, j = i+1, j-1 {
-		mnemonicList[i], mnemonicList[j] = mnemonicList[j], mnemonicList[i]
+	for i := wordCount - 1; i >= 0; i-- {
+		secretsInt, remainder = secretsInt.DivMod(secretsInt, base, remainder)
+		mnemonicList[i] = wordlist[remainder.Int64()]
 	}
 
 	return strings.Join(mnemonicList, " "), nil
+}
+
+// Generate creates a BIP39 mnemonic with the given strength in bits.
+// Allowed strengths are 128, 160, 192, 224 and 256; the default is 128.
+func Generate(args ...int) (string, error) {
+	strength := 128
+	if len(args) == 1 {
+		strength = args[0]
+	} else if len(args) > 1 {
+		return "", fmt.Errorf("too many arguments")
+	}
+	if !validStrength(strength) {
+		return "", fmt.Errorf("invalid strength value. Allowed values are [128, 160, 192, 224, 256]")
+	}
+
+	secretsBytes, err := generateSecrets(strength)
+	if err != nil {
+		return "", err
+	}
+
+	return encodeSecrets(secretsBytes)
 }

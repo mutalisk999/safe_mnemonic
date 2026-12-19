@@ -1,29 +1,65 @@
 # safe_mnemonic
 
-### What is safe_mnemonic
-If you are worried that the pseudo-random numbers are not random enough to be safe for generating mnemonics, 
-try using safe_mnemonic
+A minimal BIP39 mnemonic generator written in Go.
 
 Compatible with [python-mnemonic](https://github.com/trezor/python-mnemonic/)
+and other BIP39-compliant wallets (English wordlist).
 
-### Why safe_mnemonic is so safe
-* Use nanosecond timestamps to participate in calculations
-* Loops are computed in 0.1 seconds, and the number of times the loop is executed is randomized for different performance computers and even for the same computer in different states
+## Installation
+
+```bash
+go get github.com/mutalisk999/safe_mnemonic
+```
+
+## Usage
 
 ```go
-    func generateSecrets(strength int) []byte {
-        tsStart := time.Now().UnixNano()
-        hashBytes := make([]byte, 0)
-        for {
-            tsNow := time.Now().UnixNano()
-            hashBytes = binary.BigEndian.AppendUint64(hashBytes, uint64(tsNow))
-    
-            bs := sha256.Sum256(hashBytes)
-            hashBytes = bs[:]
-    
-            if (tsNow - tsStart) > time.Second.Nanoseconds()/10 {
-                return hashBytes[0 : strength/8]
-            }
-        }
-    }
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/mutalisk999/safe_mnemonic"
+)
+
+func main() {
+	// 128-bit entropy (default), 12 words.
+	mnemonic, err := safe_mnemonic.Generate()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(mnemonic)
+
+	// 256-bit entropy, 24 words.
+	mnemonic256, err := safe_mnemonic.Generate(256)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(mnemonic256)
+}
 ```
+
+## API
+
+### `func Generate(args ...int) (string, error)`
+
+Generates a BIP39 mnemonic sentence.
+
+* With no argument, uses 128-bit strength (12 words).
+* With one argument, `strength` must be one of `128`, `160`, `192`, `224`, `256`,
+  producing 12, 15, 18, 21 or 24 words respectively.
+* Returns an error for an invalid strength, more than one argument, or if the
+  system random number generator fails.
+
+## Security
+
+* Entropy is read directly from the operating system's cryptographically secure
+  random number generator via `crypto/rand`. A failure to read random bytes
+  returns an error instead of silently continuing.
+* Output follows BIP39: the standard English wordlist (2048 words), fixed word
+  count (12/15/18/21/24) and a SHA-256 checksum.
+* The generated mnemonic is sensitive key material: do not log it, and store
+  backups offline.
+* This library only generates the mnemonic. Wallet security also depends on
+  secure seed derivation (PBKDF2), passphrase handling and backup storage.
